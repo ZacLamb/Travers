@@ -10,6 +10,9 @@ const images = require('./data/images');
 const { serviceTown, townHub, list } = require('./data/compose');
 const { sendLead } = require('./lib/ghl');
 const { afterHoursPhone } = require('./lib/afterHours');
+const { trackViews, recordLead, summary } = require('./lib/stats');
+const articles = require('./lib/articles');
+const report = require('./lib/report');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -26,6 +29,7 @@ app.use(express.static(path.join(__dirname, 'public'), { maxAge: '7d' }));
 
 // 6 PM–8 AM Eastern: show the after-hours phone number (see lib/afterHours.js).
 app.use(afterHoursPhone);
+app.use(trackViews);
 
 // Canonical host: use www. GoDaddy forwards the apex domain to this host.
 // Do not redirect www back to the apex: that would create a redirect loop.
@@ -36,14 +40,38 @@ app.use((req, res, next) => {
   next();
 });
 
-const svcUrl = (s) => `/services/${s.slug}`;
+// ---------- Demolition lives on its own site: traversdemolition.com ----------
+const DEMO_SITE = (process.env.DEMO_SITE_URL || 'https://www.traversdemolition.com').replace(/\/$/, '');
+const DEMO_SERVICE_MAP = {
+  'house-demolition': 'residential-demolition', 'interior-demolition': 'interior-demolition',
+  'shed-removal': 'garage-shed-removal', 'garage-demolition': 'garage-shed-removal', 'deck-removal': 'garage-shed-removal',
+  'light-commercial-demolition': 'commercial-demolition', 'debris-removal': 'debris-removal', 'site-preparation': 'excavation-site-prep',
+};
+const DEMO_TOWNS = ['plymouth-ma', 'marshfield-ma', 'duxbury-ma', 'hingham-ma', 'kingston-ma', 'pembroke-ma', 'hanover-ma', 'norwell-ma',
+  'scituate-ma', 'carver-ma', 'plympton-ma', 'wareham-ma', 'bourne-ma', 'sandwich-ma'];
+const demoSiteUrl = (slug) => (DEMO_SERVICE_MAP[slug] ? `${DEMO_SITE}/services/${DEMO_SERVICE_MAP[slug]}` : `${DEMO_SITE}/services`);
+const demoTownUrl = (slug) => (DEMO_TOWNS.includes(slug) ? `${DEMO_SITE}/service-areas/${slug}` : `${DEMO_SITE}/service-areas`);
+const isDemo = (s) => s && s.slug === 'demolition';
+
+const svcUrl = (s) => (isDemo(s) ? `${DEMO_SITE}/` : `/services/${s.slug}`);
 const townUrl = (t) => `/service-areas/${t.slug}`;
-const stUrl = (s, t) => `/services/${s.slug}/${t.slug}`;
-const demoUrl = (d) => `/services/demolition/${d.slug}`;
+const stUrl = (s, t) => (isDemo(s) ? demoTownUrl(t.slug) : `/services/${s.slug}/${t.slug}`);
+const demoUrl = (d) => demoSiteUrl(d.slug);
+const absUrl = (u) => (/^https?:/.test(u) ? u : SITE_URL + u);
+const artUrl = (a) => `/articles/${a.slug}`;
+
+// 301 every old demolition URL on this site to the matching traversdemolition.com page.
+app.get('/services/demolition', (req, res) => res.redirect(301, `${DEMO_SITE}/`));
+app.get('/services/demolition/:slug', (req, res) => {
+  const { slug } = req.params;
+  if (DEMO_SERVICE_MAP[slug]) return res.redirect(301, demoSiteUrl(slug));
+  if (/-ma$/.test(slug)) return res.redirect(301, demoTownUrl(slug));
+  return res.redirect(301, `${DEMO_SITE}/services`);
+});
 
 app.locals = Object.assign(app.locals, {
   biz, services, towns, img: images.src, srcset: images.srcset, siteImg: images.site,
-  svcUrl, townUrl, stUrl, demoUrl, demoPages, list, SITE_URL, year: new Date().getFullYear(),
+  svcUrl, townUrl, stUrl, demoUrl, demoPages, absUrl, artUrl, DEMO_SITE, articleList: () => articles.list(), list, SITE_URL, year: new Date().getFullYear(),
 });
 
 function render(res, view, data) {
@@ -115,6 +143,24 @@ app.get('/service-areas/:town', (req, res, next) => {
   });
 });
 
+app.get('/articles', (req, res) => render(res, 'articles', {
+  articles: articles.list(),
+  title: 'Homeowner Guides | Tree Work, Patios & Retaining Walls | Travers Group',
+  description: 'Practical guides for Cape Cod and South Shore homeowners on tree care and removal, patios and walkways, retaining walls and firewood, from Travers Group in Bourne, MA.',
+  breadcrumbs: [{ name: 'Articles', url: '/articles' }],
+}));
+
+app.get('/articles/:slug', (req, res, next) => {
+  const article = articles.find(req.params.slug);
+  if (!article) return next();
+  const service = services.find((s) => s.slug === article.service);
+  const town = towns.find((t) => t.slug === article.town);
+  render(res, 'article', {
+    article, service, town, articles: articles.list(), title: article.metaTitle, description: article.meta, ogImage: article.img, ogType: 'article',
+    breadcrumbs: [{ name: 'Articles', url: '/articles' }, { name: article.title, url: artUrl(article) }],
+  });
+});
+
 app.get('/about', (req, res) => render(res, 'about', {
   title: `About Travers Group | Family-Owned for ${biz.years} Years | Bourne, MA`,
   description: `For ${biz.years} years, Mike and the Travers family have built patios, retaining walls and outdoor spaces across Cape Cod and the South Shore. Meet the family-owned team in Bourne, MA.`,
@@ -161,6 +207,7 @@ app.post('/api/lead', async (req, res) => {
   if (!lead.name || digits.length < 10) return fail(400, 'Please include your name and a 10-digit phone number.');
   try {
     await sendLead(lead);
+    recordLead(lead);
     console.log('lead ok', lead.service, lead.town);
     return done();
   } catch (e) {
@@ -174,9 +221,29 @@ const legacy = {
   '/home': '/', '/about-us': '/about', '/our-blog': '/', '/blog': '/',
   '/Tree': '/services/tree-service', '/tree': '/services/tree-service',
   '/patio': '/services/patios-walkways', '/retaining': '/services/retaining-walls',
-  '/demo': '/services/demolition', '/firewood': '/services/firewood-delivery',
+  '/demo': `${DEMO_SITE}/`, '/firewood': '/services/firewood-delivery',
 };
 Object.entries(legacy).forEach(([from, to]) => app.get(from, (req, res) => res.redirect(301, to)));
+
+// ---------- Admin (token-protected): report preview/send, stats, article test ----------
+const tokenOk = (req) => process.env.REPORT_TOKEN && req.query.token === process.env.REPORT_TOKEN;
+app.get('/api/stats', (req, res) => (tokenOk(req) ? res.json(summary(7)) : res.status(404).end()));
+app.get('/api/report/preview', async (req, res) => {
+  if (!tokenOk(req)) return res.status(404).end();
+  const r = await report.build({ siteUrl: SITE_URL });
+  res.type('html').send(r.html);
+});
+app.post('/api/report/send', async (req, res) => {
+  if (!tokenOk(req)) return res.status(404).end();
+  try { res.json({ ok: true, ...(await report.send({ siteUrl: SITE_URL })) }); } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
+app.post('/api/articles/generate', async (req, res) => {
+  if (!tokenOk(req)) return res.status(404).end();
+  try {
+    const a = await articles.generate({ biz, services: services.filter((s) => !isDemo(s)), towns });
+    res.json({ ok: true, url: a ? SITE_URL + artUrl(a) : null });
+  } catch (e) { res.status(500).json({ ok: false, error: e.message }); }
+});
 
 // ---------- SEO ----------
 app.get('/robots.txt', (req, res) => {
@@ -185,10 +252,12 @@ app.get('/robots.txt', (req, res) => {
 
 app.get('/sitemap.xml', (req, res) => {
   const urls = ['/', '/services', '/service-areas', '/about', '/contact'];
-  services.forEach((s) => urls.push(svcUrl(s)));
-  demoPages.forEach((d) => urls.push(demoUrl(d)));
+  const local = services.filter((s) => !isDemo(s));
+  local.forEach((s) => urls.push(svcUrl(s)));
   towns.forEach((t) => urls.push(townUrl(t)));
-  services.forEach((s) => towns.forEach((t) => urls.push(stUrl(s, t))));
+  local.forEach((s) => towns.forEach((t) => urls.push(stUrl(s, t))));
+  urls.push('/articles');
+  articles.list().forEach((a) => urls.push(artUrl(a)));
   const today = new Date().toISOString().slice(0, 10);
   res.type('application/xml').send(
     `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
@@ -208,3 +277,7 @@ app.use((req, res) => res.status(404).render('404', {
 }));
 
 app.listen(PORT, () => console.log(`Travers Group site on :${PORT}`));
+
+// ---------- Background jobs: SEO articles (Mon/Wed/Fri) + weekly report (Mon 8 AM ET) ----------
+articles.start({ biz, services: services.filter((s) => !isDemo(s)), towns });
+report.start({ siteUrl: SITE_URL });

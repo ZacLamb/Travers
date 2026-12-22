@@ -1,0 +1,48 @@
+<%- include('partials/head') %>
+<main id="main">
+  <%- include('partials/crumbs') %>
+  <article>
+    <header class="page-hero">
+      <div class="wrap">
+        <span class="eyebrow"><%= article.category %> · <%= article.readMins %> min read</span>
+        <h1 class="h1"><%= article.title %></h1>
+        <p class="lede"><%= article.summary %></p>
+        <p class="muted" style="margin-top:14px;font-size:15px">Travers Group · <time datetime="<%= article.date %>"><%= new Date(article.date + 'T12:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) %></time></p>
+      </div>
+      <div class="page-hero-media"><img src="<%= img(article.img, 1800) %>" srcset="<%= srcset(article.img) %>" sizes="100vw" alt="<%= article.title %>" fetchpriority="high"></div>
+    </header>
+
+    <section class="section">
+      <div class="narrow prose article-body">
+        <% article.sections.forEach(s => { %>
+          <% if (s.h) { %><h2 class="h3" style="margin:40px 0 14px"><%= s.h %></h2><% } %>
+          <% (s.p || []).forEach(p => { %><p><%- p %></p><% }) %>
+          <% if (s.list) { %><ul style="margin:18px 0 0 22px;font-size:19px;line-height:1.6;color:var(--ink-2)"><% s.list.forEach(li => { %><li style="margin-top:8px"><%- li %></li><% }) %></ul><% } %>
+        <% }) %>
+        <p style="margin-top:36px">
+          <% if (service) { %>Planning a project? See our <a href="<%= svcUrl(service) %>"><%= service.name.toLowerCase() %></a><% if (town) { %> in <a href="<%= stUrl(service, town) %>"><%= town.name %></a><% } %>, or <a href="/contact">request a free estimate</a>.<% } else { %><a href="/contact">Request a free estimate</a>.<% } %>
+        </p>
+        <p class="muted" style="font-size:14px;margin-top:20px">General information for <%= biz.region %> homeowners. Rules and permits vary by town, so check with your local building department.</p>
+      </div>
+    </section>
+  </article>
+
+  <% const more = articles.filter(a => a.slug !== article.slug).slice(0, 3); if (more.length) { %>
+  <section class="section alt">
+    <div class="wrap">
+      <span class="eyebrow">More guides</span>
+      <div class="links-row mt-l"><% more.forEach(a => { %><a class="chev" href="<%= artUrl(a) %>"><%= a.title %></a><% }) %></div>
+    </div>
+  </section>
+  <% } %>
+
+  <script type="application/ld+json"><%- JSON.stringify({
+    '@context': 'https://schema.org', '@type': 'Article', headline: article.title, description: article.meta,
+    datePublished: article.date, dateModified: article.date, image: img(article.img, 1200),
+    mainEntityOfPage: SITE_URL + artUrl(article),
+    author: { '@type': 'Organization', name: biz.name, url: SITE_URL },
+    publisher: { '@id': SITE_URL + '/#business' },
+  }) %></script>
+  <%- include('partials/cta') %>
+</main>
+<%- include('partials/footer') %>

@@ -14,13 +14,14 @@
         <ul><% services.forEach(s => { %><li><a href="<%= svcUrl(s) %>"><%= s.name %></a></li><% }) %></ul>
       </div>
       <div>
-        <h4>Demolition</h4>
+        <h4><a href="<%= DEMO_SITE %>/" style="color:inherit">Travers Demolition</a></h4>
         <ul><% demoPages.forEach(d => { %><li><a href="<%= demoUrl(d) %>"><%= d.name %></a></li><% }) %></ul>
       </div>
       <div>
         <h4>Company</h4>
         <ul>
           <li><a href="/about">About Us</a></li>
+          <li><a href="/articles">Homeowner Guides</a></li>
           <li><a href="/service-areas">Service Areas</a></li>
           <li><a href="/contact">Free Estimate</a></li>
           <li><a href="/services">All Services</a></li>

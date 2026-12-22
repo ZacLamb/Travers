@@ -35,7 +35,7 @@
   geo: { '@type': 'GeoCoordinates', latitude: biz.geo.lat, longitude: biz.geo.lng },
   areaServed: towns.map(t => ({ '@type': 'City', name: t.name + ', MA' })),
   sameAs: [biz.facebook, biz.yelp],
-  makesOffer: services.map(s => ({ '@type': 'Offer', itemOffered: { '@type': 'Service', name: s.name, url: SITE_URL + svcUrl(s) } })),
+  makesOffer: services.map(s => ({ '@type': 'Offer', itemOffered: { '@type': 'Service', name: s.name, url: absUrl(svcUrl(s)) } })),
 }) %></script>
 <% if (breadcrumbs && breadcrumbs.length) { %><script type="application/ld+json"><%- JSON.stringify({
   '@context': 'https://schema.org', '@type': 'BreadcrumbList',
@@ -58,10 +58,10 @@
           <hr><a href="/services">All services</a>
         </div>
       </li>
-      <li class="has-menu"><a href="/services/demolition">Demolition</a>
+      <li class="has-menu"><a href="<%= DEMO_SITE %>/">Demolition</a>
         <div class="menu">
           <% demoPages.forEach(d => { %><a href="<%= demoUrl(d) %>"><%= d.name %></a><% }) %>
-          <hr><a href="/services/demolition">All demolition services</a>
+          <hr><a href="<%= DEMO_SITE %>/">Travers Demolition site</a>
         </div>
       </li>
       <li class="has-menu"><a href="/service-areas">Service Areas</a>
@@ -70,6 +70,7 @@
           <hr><a href="/service-areas">All 18 towns</a>
         </div>
       </li>
+      <li><a href="/articles">Articles</a></li>
       <li><a href="/about">About</a></li>
       <li><button type="button" class="nav-contact" data-open-contact aria-haspopup="dialog" aria-controls="header-contact-dialog">Contact Us</button></li>
       <li><a class="nav-phone" href="<%= biz.phoneHref %>"><%= biz.phone %></a></li>
