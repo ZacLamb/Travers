@@ -9,6 +9,7 @@ const demoPages = require('./data/demolition');
 const images = require('./data/images');
 const { serviceTown, townHub, list } = require('./data/compose');
 const { sendLead } = require('./lib/ghl');
+const { afterHoursPhone } = require('./lib/afterHours');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -22,6 +23,9 @@ app.set('trust proxy', 1);
 app.use(express.json({ limit: '20kb' }));
 app.use(express.urlencoded({ extended: false, limit: '20kb' }));
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '7d' }));
+
+// 6 PM–8 AM Eastern: show the after-hours phone number (see lib/afterHours.js).
+app.use(afterHoursPhone);
 
 // Canonical host: use www. GoDaddy forwards the apex domain to this host.
 // Do not redirect www back to the apex: that would create a redirect loop.
